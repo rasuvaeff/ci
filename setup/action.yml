@@ -1,0 +1,70 @@
+name: Set up a package
+description: Check out the repository, install PHP and the Composer dependencies.
+
+inputs:
+  php:
+    description: PHP version.
+    required: true
+  extensions:
+    description: PHP extensions, comma separated.
+    default: json
+  coverage:
+    description: Coverage driver for setup-php.
+    default: none
+  fetch-depth:
+    description: Number of commits to fetch, 0 for the whole history.
+    default: '1'
+  dependencies:
+    description: Either "highest" or "lowest".
+    default: highest
+
+runs:
+  using: composite
+  steps:
+    - name: Checkout
+      uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      with:
+        persist-credentials: false
+        fetch-depth: ${{ inputs.fetch-depth }}
+
+    - name: Setup PHP
+      uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+      with:
+        php-version: ${{ inputs.php }}
+        coverage: ${{ inputs.coverage }}
+        extensions: ${{ inputs.extensions }}
+        tools: composer:v2
+
+    - name: Resolve the Composer cache directory
+      id: composer-cache
+      shell: bash
+      run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Composer dependencies
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.composer-cache.outputs.dir }}
+        key: composer-${{ runner.os }}-${{ hashFiles('**/composer.json') }}
+        restore-keys: composer-${{ runner.os }}-
+
+    # roave/backward-compatibility-check and maglnet/composer-require-checker
+    # refuse PHP 8.6. They are dropped instead of installing everything with
+    # --ignore-platform-req, which would hide a real incompatibility too.
+    # Remove this step once both allow 8.6.
+    - name: Drop dev tools without PHP 8.6 support
+      if: ${{ inputs.php == '8.6' }}
+      shell: bash
+      run: >-
+        composer remove --dev --no-update --no-interaction
+        roave/backward-compatibility-check maglnet/composer-require-checker
+
+    - name: Install dependencies
+      shell: bash
+      env:
+        DEPENDENCIES: ${{ inputs.dependencies }}
+      run: |
+        case "$DEPENDENCIES" in
+          highest) composer install --no-interaction --no-progress --prefer-dist ;;
+          lowest) composer update --prefer-lowest --prefer-stable --no-interaction --no-progress ;;
+          *) echo "::error::Unknown dependencies input: $DEPENDENCIES"; exit 1 ;;
+        esac

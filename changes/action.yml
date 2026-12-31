@@ -1,0 +1,70 @@
+name: Relevant changes
+description: Check out the repository and report which groups of files changed.
+
+inputs:
+  workflow:
+    description: Workflow file whose own changes count as relevant.
+    default: .github/workflows/build.yml
+
+outputs:
+  run:
+    description: Whether anything the regular jobs depend on changed.
+    value: ${{ steps.filter.outputs.run }}
+  mutation:
+    description: Whether anything the mutation run depends on changed.
+    value: ${{ steps.filter.outputs.mutation }}
+
+runs:
+  using: composite
+  steps:
+    - name: Checkout
+      uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+
+    - name: Detect relevant changes
+      id: filter
+      shell: bash
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        BEFORE_SHA: ${{ github.event.before }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        WORKFLOW_FILE: ${{ inputs.workflow }}
+      run: |
+        set +o pipefail # as in a plain job step
+        if [ "$EVENT_NAME" = "pull_request" ]; then
+          BASE="$BASE_SHA"
+        elif [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ]; then
+          # First push to a new branch: there is no base to diff against, so
+          # every filter says yes. Both outputs must be set here — an unset
+          # one reads as false downstream and silently skips its job.
+          echo "run=true" >> "$GITHUB_OUTPUT"
+          echo "mutation=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        else
+          BASE="$BEFORE_SHA"
+        fi
+
+        if git diff --quiet "$BASE" "$GITHUB_SHA" -- \
+          src tests config examples composer.json testo.php psalm.xml \
+          rector.php .php-cs-fixer.php infection.json5 \
+          "$WORKFLOW_FILE"; then
+          echo "run=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "run=true" >> "$GITHUB_OUTPUT"
+        fi
+
+        # Mutation is by far the most expensive job, so it gets a narrower
+        # filter than the rest: only what can change which mutants exist or
+        # which tests kill them. Style and static-analysis configs, examples
+        # and this workflow cannot. Explicit trade: editing the mutation STEP
+        # here no longer re-runs it — a break surfaces on the next source
+        # change or a manual re-run, which beats paying the full mutation run
+        # on every docs and CI edit.
+        if git diff --quiet "$BASE" "$GITHUB_SHA" -- \
+          src tests composer.json testo.php infection.json5; then
+          echo "mutation=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "mutation=true" >> "$GITHUB_OUTPUT"
+        fi

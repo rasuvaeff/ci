@@ -1,0 +1,19 @@
+name: GitHub Actions security
+description: Check out the repository and audit its workflows with zizmor.
+
+runs:
+  using: composite
+  steps:
+    - name: Checkout
+      uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      with:
+        persist-credentials: false
+
+    - name: Audit GitHub Actions
+      uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+      with:
+        advanced-security: false
+        annotations: true
+        online-audits: false
+        persona: auditor
+        version: 1.25.2

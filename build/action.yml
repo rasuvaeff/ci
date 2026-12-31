@@ -1,0 +1,20 @@
+name: Build
+description: Run the package gate, reduced on PHP versions its tools refuse.
+
+runs:
+  using: composite
+  steps:
+    # On 8.6 this is `composer build` minus cs (php-cs-fixer refuses the syntax)
+    # and minus require-checker (dropped by the setup action). Both are covered
+    # by the older versions of the matrix.
+    - name: Build
+      shell: bash
+      run: |
+        if [ "$(php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;')" = "8.6" ]; then
+          composer validate --strict
+          composer normalize --dry-run
+          composer psalm
+          composer test
+        else
+          composer build
+        fi

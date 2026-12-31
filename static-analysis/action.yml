@@ -1,0 +1,13 @@
+name: Static analysis
+description: Run Psalm and Rector.
+
+runs:
+  using: composite
+  steps:
+    - name: Psalm
+      shell: bash
+      run: composer psalm
+
+    - name: Rector
+      shell: bash
+      run: composer rector

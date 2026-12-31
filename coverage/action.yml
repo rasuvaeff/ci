@@ -1,0 +1,55 @@
+name: Coverage and mutation
+description: Run the tests with coverage, keep the property regression corpus, then mutate.
+
+runs:
+  using: composite
+  steps:
+    # A package without property tests never writes the directory: restore finds
+    # nothing and the save step is skipped.
+    - name: Restore property regression corpus
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: build/property-db
+        key: property-db-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: property-db-
+
+    - name: Test with coverage
+      shell: bash
+      env:
+        PROPERTY_DB: ${{ github.workspace }}/build/property-db
+      run: composer test:coverage:ci
+
+    # Saved on a red run as well: a falsified property is exactly what fails it.
+    - name: Save property regression corpus
+      if: ${{ !cancelled() && hashFiles('build/property-db/**') != '' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: build/property-db
+        key: property-db-${{ github.run_id }}-${{ github.run_attempt }}
+
+    # A pull request mutates only the lines it adds to src. The full run stays
+    # on master, and here whenever the diff cannot answer: dependencies, suites
+    # or the gate changed; src is untouched or only lost lines; a src file was
+    # deleted or renamed; or the diff run itself is red.
+    # Needs the setup action with fetch-depth 2.
+    - name: Mutation testing
+      shell: bash
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+      run: |
+        set +o pipefail # as in a plain job step
+        diff_is_enough() {
+          [ "$EVENT_NAME" = "pull_request" ] || return 1
+          git diff --quiet HEAD^1 HEAD -- composer.json testo.php infection.json5 || return 1
+          git diff --quiet --diff-filter=am HEAD^1 HEAD -- src || return 1
+          git diff --numstat HEAD^1 HEAD -- src | grep -qE '^[1-9]'
+        }
+
+        if diff_is_enough; then
+          if composer mutation -- --git-diff-lines --git-diff-base=HEAD^1 --ignore-msi-with-no-mutations; then
+            exit 0
+          fi
+          echo "::notice::The diff-only mutation run failed; the full run decides."
+        fi
+
+        composer mutation
