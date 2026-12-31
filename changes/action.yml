@@ -48,7 +48,7 @@ runs:
 
         if git diff --quiet "$BASE" "$GITHUB_SHA" -- \
           src tests config examples composer.json testo.php psalm.xml \
-          rector.php .php-cs-fixer.php infection.json5 \
+          rector.php .php-cs-fixer.php infection.json5 fixtures psalm-tests.xml \
           "$WORKFLOW_FILE"; then
           echo "run=false" >> "$GITHUB_OUTPUT"
         else
@@ -63,7 +63,7 @@ runs:
         # change or a manual re-run, which beats paying the full mutation run
         # on every docs and CI edit.
         if git diff --quiet "$BASE" "$GITHUB_SHA" -- \
-          src tests composer.json testo.php infection.json5; then
+          src tests fixtures composer.json testo.php infection.json5; then
           echo "mutation=false" >> "$GITHUB_OUTPUT"
         else
           echo "mutation=true" >> "$GITHUB_OUTPUT"

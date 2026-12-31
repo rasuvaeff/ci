@@ -1,6 +1,11 @@
 name: Backward compatibility
 description: Compare the public API with the latest tag. Needs the setup action with fetch-depth 0.
 
+inputs:
+  install-development-dependencies:
+    description: Pass false when a dev dependency of the old tag breaks roave's locator
+    default: "true"
+
 runs:
   using: composite
   steps:
@@ -10,6 +15,8 @@ runs:
     # construct, which is not a detected break.
     - name: Backward compatibility check
       shell: bash
+      env:
+        DEV_DEPENDENCIES: ${{ inputs.install-development-dependencies }}
       run: |
         set +o pipefail # as in a plain job step
         LATEST="$(git describe --tags --abbrev=0 2>/dev/null || true)"
@@ -30,12 +37,16 @@ runs:
           composer config --global --json policy.advisories.ignore-id "$IDS"
         fi
         CODE=0
-        OUTPUT="$(composer bc-check -- --from="$LATEST" --install-development-dependencies 2>&1)" || CODE=$?
+        ARGS=(--from="$LATEST")
+        if [ "$DEV_DEPENDENCIES" = "true" ]; then
+          ARGS+=(--install-development-dependencies)
+        fi
+        OUTPUT="$(composer bc-check -- "${ARGS[@]}" 2>&1)" || CODE=$?
         printf '%s\n' "$OUTPUT"
         if [ "$CODE" -eq 0 ]; then
           exit 0
         fi
-        NEXT="$(grep -m1 -oE '## [0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
+        NEXT="$(grep -m1 -oE '^## [0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
         LATEST_VERSION="${LATEST#v}"
         LATEST_MAJOR="${LATEST_VERSION%%.*}"
         LATEST_MINOR="${LATEST_VERSION#*.}"; LATEST_MINOR="${LATEST_MINOR%%.*}"
