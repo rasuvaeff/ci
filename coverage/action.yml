@@ -45,6 +45,9 @@ runs:
           git diff --numstat HEAD^1 HEAD -- src | grep -qE '^[1-9]'
         }
 
+        # A report left by the coverage step must not be read by the mutation run.
+        rm -f build/coverage.xml
+
         if diff_is_enough; then
           if composer mutation -- --git-diff-lines --git-diff-base=HEAD^1 --ignore-msi-with-no-mutations; then
             exit 0
